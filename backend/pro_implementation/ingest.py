@@ -1,8 +1,9 @@
 from pathlib import Path
 from openai import OpenAI
+import os
+from supabase import create_client, Client
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
-from chromadb import PersistentClient
 from tqdm import tqdm
 from litellm import completion
 from multiprocessing import Pool
@@ -13,9 +14,9 @@ load_dotenv(override=True)
 
 MODEL = "openai/gpt-4.1-nano"
 
-DB_NAME = str(Path(__file__).parent.parent / "preprocessed_db")
-collection_name = "docs"
-embedding_model = "text-embedding-3-large"
+supabase: Client = create_client(os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_SERVICE_KEY"))
+
+embedding_model = "text-embedding-3-small"
 KNOWLEDGE_BASE_PATH = Path(__file__).parent.parent / "knowledge-base"
 AVERAGE_CHUNK_SIZE = 100
 wait = wait_exponential(multiplier=1, min=10, max=240)
@@ -122,21 +123,27 @@ def create_chunks(documents):
 
 
 def create_embeddings(chunks):
-    chroma = PersistentClient(path=DB_NAME)
-    if collection_name in [c.name for c in chroma.list_collections()]:
-        chroma.delete_collection(collection_name)
+    # Clear existing documents
+    supabase.table("documents").delete().neq("id", -1).execute()
 
     texts = [chunk.page_content for chunk in chunks]
     emb = openai.embeddings.create(model=embedding_model, input=texts).data
     vectors = [e.embedding for e in emb]
 
-    collection = chroma.get_or_create_collection(collection_name)
-
-    ids = [str(i) for i in range(len(chunks))]
     metas = [chunk.metadata for chunk in chunks]
 
-    collection.add(ids=ids, embeddings=vectors, documents=texts, metadatas=metas)
-    print(f"Vectorstore created with {collection.count()} documents")
+    batch_size = 100
+    for i in range(0, len(chunks), batch_size):
+        data = []
+        for j in range(i, min(i + batch_size, len(chunks))):
+            data.append({
+                "content": texts[j],
+                "metadata": metas[j],
+                "embedding": vectors[j]
+            })
+        supabase.table("documents").insert(data).execute()
+
+    print(f"Vectorstore created with {len(chunks)} documents in Supabase")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,9 @@
 from openai import OpenAI
 from dotenv import load_dotenv
-from chromadb import PersistentClient
 from litellm import completion
+from pydantic import BaseModel, Field
+import os
+from supabase import create_client, Client
 from pydantic import BaseModel, Field
 from pathlib import Path
 from tenacity import retry, wait_exponential
@@ -11,18 +13,15 @@ load_dotenv(override=True)
 
 MODEL = "openai/gpt-4.1-nano"
 #MODEL = "groq/openai/gpt-oss-120b"
-DB_NAME = str(Path(__file__).parent.parent / "preprocessed_db")
 KNOWLEDGE_BASE_PATH = Path(__file__).parent.parent / "knowledge-base"
 SUMMARIES_PATH = Path(__file__).parent.parent / "summaries"
 
-collection_name = "docs"
-embedding_model = "text-embedding-3-large"
+embedding_model = "text-embedding-3-small"
 wait = wait_exponential(multiplier=1, min=10, max=240)
 
 openai = OpenAI()
 
-chroma = PersistentClient(path=DB_NAME)
-collection = chroma.get_or_create_collection(collection_name)
+supabase: Client = create_client(os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_SERVICE_KEY"))
 
 RETRIEVAL_K = 20
 FINAL_K = 10
@@ -117,11 +116,20 @@ def merge_chunks(chunks, reranked):
 
 
 def fetch_context_unranked(question):
-    query = openai.embeddings.create(model=embedding_model, input=[question]).data[0].embedding
-    results = collection.query(query_embeddings=[query], n_results=RETRIEVAL_K)
+    query_emb = openai.embeddings.create(model=embedding_model, input=[question]).data[0].embedding
+    
+    response = supabase.rpc(
+        "match_documents",
+        {
+            "query_embedding": query_emb,
+            "match_threshold": 0.0,
+            "match_count": RETRIEVAL_K
+        }
+    ).execute()
+    
     chunks = []
-    for result in zip(results["documents"][0], results["metadatas"][0]):
-        chunks.append(Result(page_content=result[0], metadata=result[1]))
+    for row in response.data:
+        chunks.append(Result(page_content=row["content"], metadata=row["metadata"]))
     return chunks
 
 

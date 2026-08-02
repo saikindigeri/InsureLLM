@@ -26,6 +26,7 @@ export default function ChatDashboard() {
   const [activeSessionId, setActiveSessionId] = useState<string>("1");
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0];
@@ -47,6 +48,7 @@ export default function ChatDashboard() {
     const newId = Date.now().toString();
     setSessions(prev => [{ id: newId, title: "New Conversation", messages: [] }, ...prev]);
     setActiveSessionId(newId);
+    setIsMobileSidebarOpen(false);
   };
 
   const deleteSession = (e: React.MouseEvent, id: string) => {
@@ -118,11 +120,34 @@ export default function ChatDashboard() {
     { title: "IT Support", desc: "Hardware requests, software licenses, VPN." }
   ];
 
+  const formatSource = (path: string) => {
+    try {
+      const parts = path.split('/');
+      const filename = parts.pop()?.replace('.md', '');
+      const folder = parts.pop();
+      if (folder && filename) {
+        // Capitalize folder name (e.g. "contracts" -> "Contracts")
+        return `${folder.charAt(0).toUpperCase() + folder.slice(1)}: ${filename}`;
+      }
+      return path.replace('.md', '');
+    } catch (e) {
+      return path;
+    }
+  };
+
   return (
     <div className="flex h-screen w-full bg-white font-sans overflow-hidden text-gray-800">
       
+      {/* Sidebar Overlay (Mobile) */}
+      {isMobileSidebarOpen && (
+        <div 
+          className="fixed inset-0 bg-black/20 z-40 md:hidden" 
+          onClick={() => setIsMobileSidebarOpen(false)} 
+        />
+      )}
+
       {/* Sidebar (ChatGPT Style) */}
-      <div className="w-[260px] bg-[#f9f9f9] border-r border-gray-200 flex flex-col h-full shrink-0">
+      <div className={`fixed inset-y-0 left-0 z-50 transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 w-[260px] bg-[#f9f9f9] border-r border-gray-200 flex flex-col h-full shrink-0 ${isMobileSidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
         <div className="p-3">
           <button 
             onClick={createNewChat}
@@ -142,7 +167,7 @@ export default function ChatDashboard() {
           {sessions.map(session => (
             <button
               key={session.id}
-              onClick={() => setActiveSessionId(session.id)}
+              onClick={() => { setActiveSessionId(session.id); setIsMobileSidebarOpen(false); }}
               className={`w-full text-left px-3 py-2 rounded-lg text-sm truncate flex items-center justify-between group transition-colors ${
                 activeSessionId === session.id ? "bg-gray-200 font-medium text-gray-900" : "text-gray-600 hover:bg-gray-100"
               }`}
@@ -170,11 +195,19 @@ export default function ChatDashboard() {
       <div className="flex-1 flex flex-col h-full relative bg-white">
         
         {/* Header */}
-        <header className="h-14 border-b border-gray-100 flex items-center px-6 shrink-0 bg-white/80 backdrop-blur-sm z-10 sticky top-0">
+        <header className="h-14 border-b border-gray-100 flex items-center px-4 sm:px-6 shrink-0 bg-white/80 backdrop-blur-sm z-10 sticky top-0">
+          <button 
+            onClick={() => setIsMobileSidebarOpen(true)}
+            className="md:hidden p-2 mr-2 text-gray-500 hover:text-gray-900 rounded-lg hover:bg-gray-100 transition-colors"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
           <h1 className="text-lg font-semibold tracking-tight text-gray-800">
             InsureLLM
           </h1>
-          <span className="ml-3 px-2 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-gray-500 uppercase tracking-wider">
+          <span className="ml-3 px-2 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-gray-500 uppercase tracking-wider hidden sm:inline-block">
             Knowledge Base
           </span>
         </header>
@@ -248,7 +281,7 @@ export default function ChatDashboard() {
                                   <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
                                   </svg>
-                                  {src.source}
+                                  {formatSource(src.source)}
                                   <svg className="w-3.5 h-3.5 ml-auto text-gray-400 transform group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
                                   </svg>
