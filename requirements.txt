@@ -1,0 +1,11 @@
+openai
+litellm
+chromadb
+pydantic
+python-dotenv
+tqdm
+tenacity
+fastapi
+uvicorn
+gradio
+pandas
