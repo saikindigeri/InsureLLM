@@ -12,11 +12,16 @@ from pro_implementation.answer import answer_question
 from evaluation.test import load_tests
 from evaluation.eval import evaluate_retrieval, evaluate_answer
 
+import os
+
 app = FastAPI(title="RAG Backend API")
+
+# Allow the frontend URL specified in the environment, or default to localhost
+frontend_url = os.environ.get("FRONTEND_URL", "http://localhost:3000")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=[frontend_url],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
